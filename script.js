@@ -647,3 +647,117 @@ $('timeline').addEventListener('wheel', e => {
   requestAnimationFrame(move);
 })();
 render();
+
+/* ===== КАДРИ НА СТРІЧЦІ ===== */
+const frames = new Map();
+async function makeFrames(a) {
+  const data = { step: Math.max(1, a.duration / 120), list: [] };
+  frames.set(a.id, data);
+  const v = document.createElement('video');
+  v.muted = true;
+  v.preload = 'auto';
+  await new Promise(r => { v.onloadeddata = r; v.src = a.el.src; });
+  const c = document.createElement('canvas');
+  c.height = 54;
+  c.width = Math.round(54 * v.videoWidth / v.videoHeight) || 96;
+  for (let s = data.step / 2; s < a.duration; s += data.step) {
+    await new Promise(r => { v.onseeked = r; v.currentTime = s; });
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    data.list.push(c.toDataURL('image/jpeg', .6));
+    if (data.list.length % 10 === 0 && !act) timeline();
+  }
+  if (!act) timeline();
+}
+
+const plainTimeline = timeline;
+timeline = function () {
+  plainTimeline();
+  for (const b of inner.querySelectorAll('.blk')) {
+    if (b.dataset.type === 'over') {
+      const o = S.overlays.find(x => x.id === b.dataset.id), a = asset(o.assetId);
+      if (a.el) b.style.background = `url("${a.el.src}") left/auto 100% repeat-x #6b4c9a`;
+    } else {
+      const c = S.clips.find(x => x.id === b.dataset.id), a = asset(c.assetId);
+      if (!a.el) continue;
+      if (a.kind === 'video' && !frames.has(a.id)) makeFrames(a);
+      const data = frames.get(a.id);
+      const w = a.el.videoWidth || a.el.width, h = a.el.videoHeight || a.el.height;
+      const tile = Math.max(30, 54 * w / h), width = parseFloat(b.style.width);
+      const strip = document.createElement('div');
+      strip.className = 'strip';
+      for (let x = 0; x < width; x += tile) {
+        const time = c.in + (x + tile / 2) / pps * (c.speed || 1);
+        const src = a.kind === 'video' ? data?.list[Math.min(data.list.length - 1, Math.floor(time / data.step))] : a.el.src;
+        const img = new Image();
+        if (src) img.src = src;
+        img.style.width = tile + 'px';
+        strip.append(img);
+      }
+      b.prepend(strip);
+    }
+    const name = [...b.childNodes].find(n => n.nodeType === 3);
+    if (name) {
+      const span = document.createElement('span');
+      span.textContent = name.textContent;
+      name.replaceWith(span);
+    }
+  }
+};
+
+/* ===== ПРИЛИПАННЯ З ОБОХ БОКІВ ===== */
+snap = function (v) {
+  const points = [0, t, ...sequence().list.map(i => i.start + i.dur),
+    ...S.overlays.filter(o => o.id !== act?.obj?.id).flatMap(o => [o.start, o.end])];
+  const near = points.reduce((best, p) => Math.abs(p - v) < Math.abs(best - v) ? p : best);
+  return Math.abs(near - v) * pps < 12 ? near : v;
+};
+
+/* ===== ШМАТОК СТАЄ ПЕРЕД АБО ПІСЛЯ ІНШОГО ===== */
+const dropTarget = (c, time) => sequence().list.find(i => i.c !== c && time < i.start + i.dur / 2);
+place = function (c, time) {
+  const next = dropTarget(c, time);
+  S.clips.splice(S.clips.indexOf(c), 1);
+  S.clips.splice(next ? S.clips.indexOf(next.c) : S.clips.length, 0, c);
+};
+
+addEventListener('pointermove', e => {
+  if (!act?.moved) return;
+  if (act.type === 'clip' && !act.edge) {
+    const next = dropTarget(act.obj, timeAt(e)), line = inner.querySelector('.drop');
+    if (line) line.style.left = (next ? next.start : sequence().total) * pps + 'px';
+  }
+  if (act.type === 'over' && !act.edge) {
+    const { obj, orig } = act, len = orig.end - orig.start;
+    const raw = orig.start + (e.clientX - act.x) / pps;
+    let start = snap(raw);
+    if (start === raw) start = snap(raw + len) - len;
+    obj.start = Math.max(0, start);
+    obj.end = obj.start + len;
+    timeline();
+  }
+});
+
+/* ===== СТИЛЬ ===== */
+const look = document.createElement('style');
+look.textContent = `
+header{position:sticky;top:0;z-index:10;background:#14171c;padding:8px 0;margin-top:0;border-bottom:1px solid #2a303a}
+.btn{height:36px;font-size:14px;border:1px solid #353c48;border-radius:8px;box-sizing:border-box;transition:background .15s}
+.btn:hover{background:#39414e}
+.btn:active{transform:translateY(1px)}
+.btn.main{border-color:#f2a93b}
+.btn.main:hover{background:#ffbd57}
+label.btn{display:inline-flex;align-items:center}
+.danger{background:#4a2226;border-color:#7d333b}
+input[type=number]{background:#1d2128;color:#eee;border:1px solid #353c48;border-radius:6px;padding:6px}
+input[type=range]{accent-color:#f2a93b}
+.item{border:1px solid #2a303a}
+.item .btn{margin:6px 4px 0 0;height:30px}
+#props{background:#1d2128;padding:8px;border-radius:8px}
+#props:empty{display:none}
+.blk span{position:relative;z-index:1;background:#000a;border-radius:4px;padding:1px 5px}
+.blk i{z-index:2;background:#fffc}
+.strip{position:absolute;inset:0;display:flex;overflow:hidden;pointer-events:none}
+.strip img{height:100%;flex:none;object-fit:cover}`;
+document.head.append(look);
+$('del').classList.add('danger');
+render();
