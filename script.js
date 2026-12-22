@@ -335,3 +335,84 @@ addEventListener('keydown', e => {
 });
 render();
 requestAnimationFrame(frame);
+
+/* ===== ПЕРЕТЯГУВАННЯ СЕГМЕНТІВ ===== */
+const style = document.createElement('style');
+style.textContent = '.clip{touch-action:none;cursor:grab;user-select:none}';
+document.head.append(style);
+
+let from = -1;
+const clipIndex = el => [...$('timeline').querySelectorAll('.clip')].indexOf(el?.closest('.clip'));
+$('timeline').addEventListener('pointerdown', e => from = clipIndex(e.target));
+addEventListener('pointerup', e => {
+  const to = clipIndex(document.elementFromPoint(e.clientX, e.clientY));
+  if (from >= 0 && to >= 0 && from !== to) {
+    const [c] = S.clips.splice(from, 1);
+    S.clips.splice(to, 0, c);
+    sel = c.id;
+    t = sequence().list.find(i => i.c === c)?.start ?? t;
+    render();
+  }
+  from = -1;
+});
+addEventListener('pointercancel', () => from = -1);
+
+/* ===== НАЗАД / ВПЕРЕД ===== */
+const cache = new Map();
+let steps = [json()], pos = 0, holding = false;
+addEventListener('pointerdown', () => holding = true, true);
+addEventListener('pointerup', () => holding = false, true);
+addEventListener('pointercancel', () => holding = false, true);
+
+function commit() {
+  S.assets.forEach(a => cache.set(a.id, a));
+  const now = json();
+  if (now === steps[pos]) return;
+  steps = [...steps.slice(0, pos + 1), now].slice(-100);
+  pos = steps.length - 1;
+}
+setInterval(() => { if (!holding) commit(); }, 300);
+
+function restore(dir) {
+  commit();
+  if (!steps[pos + dir]) return;
+  pos += dir;
+  cache.forEach(a => a.el?.pause?.());
+  const data = JSON.parse(steps[pos]);
+  data.assets = data.assets.map(a => cache.has(a.id) ? Object.assign(cache.get(a.id), a) : a);
+  S = data;
+  sel = '';
+  playing = false;
+  t = Math.min(t, sequence().total);
+  render();
+}
+
+/* ===== КОПІЯ СЕГМЕНТА ===== */
+function duplicate() {
+  const i = S.clips.findIndex(c => c.id === sel);
+  if (i < 0) return;
+  const copy = { ...S.clips[i], id: uid() };
+  S.clips.splice(i + 1, 0, copy);
+  sel = copy.id;
+  render();
+}
+
+const bar = $('del').parentElement;
+button(bar, '↶ Назад', () => restore(-1)).title = 'Ctrl+Z';
+button(bar, '↷ Вперед', () => restore(1)).title = 'Ctrl+Y';
+button(bar, 'Копія', duplicate).title = 'D';
+
+/* ===== КЛАВІШІ ===== */
+addEventListener('keydown', e => {
+  const ctrl = e.ctrlKey || e.metaKey;
+  let act;
+  if (ctrl && e.code === 'KeyZ') act = () => restore(e.shiftKey ? 1 : -1);
+  else if (ctrl && e.code === 'KeyY') act = () => restore(1);
+  else if (!ctrl && e.code === 'KeyD') act = duplicate;
+  else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') act = () => {
+    const step = (e.shiftKey ? 1 : 1 / 30) * (e.code === 'ArrowLeft' ? -1 : 1);
+    playing = false;
+    t = Math.max(0, Math.min(sequence().total, t + step));
+  };
+  if (act) { e.preventDefault(); document.activeElement.blur(); act(); }
+});
