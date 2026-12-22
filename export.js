@@ -93,8 +93,17 @@ exportMP4 = async function () {
       await ff.exec(['-i', path[a.id]]);
       audio = log.includes('Audio:');
     }
-    const fc = [`[0:v]setpts=(PTS-STARTPTS)/${speed},scale=${Math.round(W * z)}:${Math.round(H * z)}:force_original_aspect_ratio=decrease:force_divisible_by=2,` +
-      `crop=w='min(iw,${W})':h='min(ih,${H})':x='(iw-ow)*${px}':y='(ih-oh)*${py}',pad=${W}:${H}:x='(ow-iw)*${px}':y='(oh-ih)*${py}',setsar=1,fps=${fps}[v0]`];
+    const head = `[0:v]setpts=(PTS-STARTPTS)/${speed}`;
+    const fg = `scale=${Math.round(W * z)}:${Math.round(H * z)}:force_original_aspect_ratio=decrease:force_divisible_by=2,` +
+      `crop=w='min(iw,${W})':h='min(ih,${H})':x='(iw-ow)*${px}':y='(ih-oh)*${py}'`;
+    let fc;
+    if (needsBlur(c, a)) {
+      const [bw, bh] = blurSize(W, H);
+      fc = [`${head},split[b][f]`,
+        `[b]scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},scale=${W}:${H},setsar=1[bg]`,
+        `[f]${fg},setsar=1[fg]`,
+        `[bg][fg]overlay=x='(W-w)*${px}':y='(H-h)*${py}',fps=${fps}[v0]`];
+    } else fc = [`${head},${fg},pad=${W}:${H}:x='(ow-iw)*${px}':y='(oh-ih)*${py}',setsar=1,fps=${fps}[v0]`];
     let k = 0;
     for (const o of overlays) {
       const from = Math.max(0, o.start - start), to = Math.min(dur, o.end - start);
@@ -154,6 +163,7 @@ $('export').onclick = async () => {
     const blob = await exportMP4();
     stopIfCancelled();
     setProgress(100);
+    saveStats(blob.size, (performance.now() - current.start) / 1000);
     fileURL = URL.createObjectURL(blob);
     Object.assign($('exGet'), { href: fileURL, download: `so2-clip-${Date.now()}.mp4`, hidden: false });
     $('exTitle').textContent = 'Відео готове ✅';
