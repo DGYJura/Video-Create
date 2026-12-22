@@ -41,7 +41,7 @@ exportMP4 = async function () {
   const overlays = S.overlays.map(o => ({ ...o })).filter(o => asset(o.assetId) && !asset(o.assetId).hidden);
   const music = S.assets.find(a => a.kind === 'audio' && !a.hidden);
   // перевіряємо тільки ті файли, які справді потрібні для відео
-  const used = [...new Set([...list.map(i => i.a), ...overlays.map(o => asset(o.assetId)), ...(music ? [music] : [])])];
+  const used = [...new Set([...list.map(i => i.a), ...overlays.map(o => asset(o.assetId)), ...(music ? [music] : []), ...list.map(i => pipInfo(i.c, i.a)?.b).filter(Boolean)])];
   const missing = used.filter(a => !a.file);
   if (missing.length) throw new Error('Після перезавантаження сторінки додайте ці файли ще раз (або видаліть їх зі списку):\n' + missing.map(a => '• ' + a.name).join('\n'));
   if (!window.WebAssembly) throw new Error('Цей браузер не підтримує експорт. Відкрийте сайт у Chrome.');
@@ -112,6 +112,15 @@ exportMP4 = async function () {
       k++;
       fc.push(`[${k}:v]scale=${Math.round(W * o.size)}:-1,format=rgba,colorchannelmixer=aa=${o.opacity}[o${k}]`);
       fc.push(`[v${k - 1}][o${k}]overlay=x=(W-w)*${o.x}:y=(H-h)*${o.y}:enable='between(t,${from},${to})'[v${k}]`);
+    }
+    const pip = pipInfo(c, a);
+    if (pip) {
+      const [x, y, w, h] = pipRect(c, W, H, pip.b.el.videoWidth, pip.b.el.videoHeight);
+      const delay = pip.delay / speed;
+      args.push('-ss', `${pip.from}`, '-t', `${pip.to - pip.from}`, '-i', path[pip.b.id]);
+      k++;
+      fc.push(`[${k}:v]setpts=(PTS-STARTPTS)/${speed}+${delay}/TB,scale=${w}:${h},drawbox=w=iw:h=ih:color=white:t=3,setsar=1[o${k}]`);
+      fc.push(`[v${k - 1}][o${k}]overlay=x=${x}:y=${y}:eof_action=pass:enable='gte(t,${delay})'[v${k}]`);
     }
     if (!audio) args.push('-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo');
     const tempo = speed < .5 ? `atempo=0.5,atempo=${speed * 2}` : `atempo=${speed}`;
