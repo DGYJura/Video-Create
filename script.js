@@ -1122,3 +1122,68 @@ addEventListener('keydown', e => {
   if (!e.ctrlKey && !e.metaKey && e.target.type !== 'number' && e.code === 'KeyK') slowKill();
 });
 render();
+
+/* ===== СКАЧУВАННЯ ===== */
+const status = document.createElement('div');
+status.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:90;background:#1d2128;border:2px solid #f2a93b;border-radius:10px;padding:10px 18px;text-align:center';
+status.hidden = true;
+document.body.append(status);
+
+/* Після експорту лишається кнопка, якщо файл не скачався сам */
+const baseDownload = download;
+download = function (blob, name) {
+  baseDownload(blob, name);
+  if (!blob.type.startsWith('video')) return;
+  document.getElementById('ready')?.remove();
+  const link = Object.assign(document.createElement('a'), {
+    id: 'ready', className: 'btn main', href: URL.createObjectURL(blob), download: name,
+    textContent: `⬇ Скачати відео (${(blob.size / 1048576).toFixed(1)} МБ)`
+  });
+  link.style.cssText = 'order:3;text-decoration:none';
+  document.querySelector('header').append(link);
+};
+
+/* Швидкий запис: пише те, що видно на прев'ю */
+let recorder = null, audioCtx, output, began = 0;
+const wired = new WeakSet();
+function record() {
+  if (recorder) { playing = false; return; }
+  if (!sequence().total) return toast('Немає відео');
+  audioCtx ||= new AudioContext();
+  output ||= audioCtx.createMediaStreamDestination();
+  audioCtx.resume();
+  for (const a of S.assets) {
+    if (!a.el || (a.kind !== 'video' && a.kind !== 'audio') || wired.has(a.el)) continue;
+    const source = audioCtx.createMediaElementSource(a.el);
+    source.connect(output);
+    source.connect(audioCtx.destination);
+    wired.add(a.el);
+  }
+  const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...output.stream.getAudioTracks()]);
+  const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(x => MediaRecorder.isTypeSupported(x));
+  const chunks = [];
+  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 });
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.onstop = () => {
+    download(new Blob(chunks, { type }), 'so2-clip.' + (type.includes('mp4') ? 'mp4' : 'webm'));
+    recorder = null;
+  };
+  sel = ''; t = 0; playing = false;
+  render();
+  setTimeout(() => { recorder.start(1000); playing = true; }, 500);
+}
+const recordButton = button(document.querySelector('header'), '⏺ Швидкий запис', record);
+recordButton.style.order = 2;
+
+setInterval(() => {
+  if (recorder?.state === 'recording' && !playing) recorder.stop();
+  const exporting = $('export').disabled;
+  if (!exporting && !recorder) { began = 0; status.hidden = true; return; }
+  began ||= Date.now();
+  const sec = Math.floor((Date.now() - began) / 1000);
+  const clock = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  status.hidden = false;
+  status.textContent = recorder
+    ? `⏺ Запис ${t.toFixed(0)} / ${sequence().total.toFixed(0)} с. Не згортайте вкладку`
+    : `⏳ Експорт ${Math.round($('progress').value * 100)}%, минуло ${clock}. Не закривайте вкладку`;
+}, 300);
