@@ -761,3 +761,92 @@ input[type=range]{accent-color:#f2a93b}
 document.head.append(look);
 $('del').classList.add('danger');
 render();
+
+/* ===== МІТКИ КІЛІВ ===== */
+function toggleMark() {
+  const i = current();
+  if (!i || i.a.kind !== 'video') return;
+  const at = i.c.in + (t - i.start) * (i.c.speed || 1);
+  S.marks ||= [];
+  const near = S.marks.find(m => m.assetId === i.a.id && Math.abs(m.at - at) < .5);
+  if (near) S.marks = S.marks.filter(m => m !== near);
+  else S.marks.push({ assetId: i.a.id, at });
+  timeline();
+}
+function keepKills() {
+  const inside = c => (S.marks || []).filter(m => m.assetId === c.assetId && m.at >= c.in && m.at <= c.out);
+  if (!S.clips.some(c => inside(c).length)) return alert('Спершу позначте кіли клавішею M');
+  S.clips = S.clips.flatMap(c => {
+    if (asset(c.assetId).kind !== 'video') return [c];
+    const ranges = [];
+    for (const m of inside(c).sort((a, b) => a.at - b.at)) {
+      const from = Math.max(c.in, m.at - +before.value), to = Math.min(c.out, m.at + +after.value);
+      const prev = ranges[ranges.length - 1];
+      if (prev && from <= prev[1]) prev[1] = to;
+      else ranges.push([from, to]);
+    }
+    return ranges.map(([from, to]) => ({ ...c, id: uid(), in: from, out: to }));
+  });
+  sel = '';
+  t = 0;
+  playing = false;
+  pps = 0;
+  render();
+}
+const marklessTimeline = timeline;
+timeline = function () {
+  marklessTimeline();
+  for (const i of sequence().list)
+    for (const m of S.marks || [])
+      if (m.assetId === i.a.id && m.at >= i.c.in && m.at <= i.c.out)
+        el(inner, 'kill', i.start + (m.at - i.c.in) / (i.c.speed || 1));
+};
+
+/* ===== КНОПКИ ===== */
+const tools = $('bar');
+button(tools, '🔴 Кіл', toggleMark).title = 'M';
+button(tools, '⚡ Залишити тільки кіли', keepKills);
+function seconds(label, value) {
+  const wrap = document.createElement('label');
+  const input = Object.assign(document.createElement('input'), { type: 'number', className: 'num', min: 0, value });
+  wrap.append(label + ' ', input);
+  tools.append(wrap);
+  return input;
+}
+const before = seconds('до, с', 5), after = seconds('після, с', 2);
+button(tools, '⛶ Екран', () => canvas.requestFullscreen()).title = 'F';
+button(document.querySelector('header'), '🆕 Новий', () => {
+  if (!confirm('Почати новий проєкт?')) return;
+  S.assets.forEach(a => a.el?.pause?.());
+  S = { assets: [], clips: [], overlays: [] };
+  delete localStorage.so2;
+  sel = ''; t = 0; playing = false; pps = 0;
+  render();
+});
+
+/* Стрічка одразу вміщує нове відео */
+const baseAdd = addFiles;
+addFiles = async function (files, kind) {
+  if (kind === 'video') pps = 0;
+  await baseAdd(files, kind);
+};
+
+/* Музика не збивається після перемотування */
+(function syncMusic() {
+  const m = S.assets.find(a => a.kind === 'audio' && !a.hidden)?.el;
+  if (m && playing && !m.seeking && Math.abs(m.currentTime - t % m.duration) > .5) m.currentTime = t % m.duration;
+  requestAnimationFrame(syncMusic);
+})();
+
+addEventListener('keydown', e => {
+  if (e.target.type === 'number' || e.ctrlKey || e.metaKey) return;
+  const cuts = [0, ...sequence().list.map(i => i.start + i.dur)];
+  const action = {
+    KeyM: toggleMark,
+    KeyF: () => document.fullscreenElement ? document.exitFullscreen() : canvas.requestFullscreen(),
+    ArrowUp: () => { playing = false; t = [...cuts].reverse().find(x => x < t - .05) ?? 0; },
+    ArrowDown: () => { playing = false; t = cuts.find(x => x > t + .05) ?? t; }
+  }[e.code];
+  if (action) { e.preventDefault(); action(); }
+});
+render();
