@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SO2 Кліп-редактор</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <b>SO2 Кліп-редактор</b>
+  <label class="btn">Додати відео<input id="addVideo" type="file" accept="video/*" multiple hidden></label>
+  <label class="btn">Додати фото<input id="addPhoto" type="file" accept="image/*" multiple hidden></label>
+  <label class="btn">Додати іконку<input id="addIcon" type="file" accept="image/*" multiple hidden></label>
+  <button class="btn" id="save">Зберегти проєкт</button>
+  <label class="btn">Відкрити проєкт<input id="open" type="file" accept=".json" hidden></label>
+  <select class="btn" id="quality">
+    <option value="720-30">720p 30</option><option value="720-60">720p 60</option>
+    <option value="1080-30">1080p 30</option><option value="1080-60">1080p 60</option>
+  </select>
+  <button class="btn main" id="export">Експорт MP4</button>
+</header>
+<progress id="progress" value="0" hidden></progress>
+<main>
+  <aside id="list"></aside>
+  <canvas id="view" width="1280" height="720"></canvas>
+</main>
+<div class="row">
+  <button class="btn main" id="play" title="Пробіл">Грати / Пауза</button>
+  <button class="btn" id="split" title="S">Розрізати</button>
+  <button class="btn" id="in" title="I">IN</button>
+  <button class="btn" id="out" title="O">OUT</button>
+  <button class="btn" id="del" title="Delete">Видалити</button>
+  <span id="time"></span>
+</div>
+<input type="range" id="seek" min="0" step="0.01" value="0">
+<div id="timeline" class="row"></div>
+<div id="props" class="row"></div>
+<script type="module" src="script.js"></script>
+</body>
+</html>
