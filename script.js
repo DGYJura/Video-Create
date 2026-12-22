@@ -1018,3 +1018,107 @@ addEventListener('keydown', e => {
 });
 if (!localStorage.so2help) { help.showModal(); localStorage.so2help = 1; }
 render();
+
+/* ===== КОЛЬОРИ, НІКИ, КІЛИ ===== */
+const extra = document.createElement('style');
+extra.textContent = `
+.blk[data-type=clip]{border-width:4px}
+.blk.sel{border-color:#ffd60a!important}
+.tint{position:absolute;inset:0;opacity:.28;pointer-events:none}
+.zone{position:absolute;top:29px;height:12px;background:#ff3b3bb0;border:1px solid #fff;border-radius:3px;z-index:3;pointer-events:none}`;
+document.head.append(extra);
+
+const videoColor = a => ['#2f80ed', '#e5484d', '#30a46c'][S.assets.filter(x => x.kind === 'video').indexOf(a) % 3];
+
+/* Моє відео синє, друга червоне, на стрічці видно тривалість кіла */
+const colorTimeline = timeline;
+timeline = function () {
+  colorTimeline();
+  for (const b of inner.querySelectorAll('.blk[data-type=clip]')) {
+    const c = S.clips.find(x => x.id === b.dataset.id), a = asset(c.assetId);
+    if (a.kind !== 'video') continue;
+    b.style.borderColor = videoColor(a);
+    const tint = document.createElement('div');
+    tint.className = 'tint';
+    tint.style.background = videoColor(a);
+    b.append(tint);
+  }
+  for (const i of sequence().list)
+    for (const m of S.marks || []) {
+      if (m.assetId !== i.a.id || m.at < i.c.in || m.at > i.c.out) continue;
+      const speed = i.c.speed || 1;
+      const from = Math.max(i.c.in, m.at - +before.value), to = Math.min(i.c.out, m.at + +after.value);
+      el(inner, 'zone', i.start + (from - i.c.in) / speed, (to - from) / speed);
+    }
+};
+before.onchange = after.onchange = () => timeline();
+
+/* Нік та іконку можна рухати й міняти розмір */
+const oldTag = makeTag;
+makeTag = async function (v) {
+  v.tagId = v.badge;
+  await oldTag(v);
+  if (v.tagId) { v.badge = v.tagId; delete v.tagId; }
+};
+setInterval(() => {
+  if (act || drag || holding) return;
+  let changed = false;
+  for (const a of S.assets) if (a.tagId) { a.badge = a.tagId; delete a.tagId; changed = true; }
+  const want = sequence().list.filter(i => i.a.badge && asset(i.a.badge)).map(i => ({
+    id: 'auto' + i.c.id, assetId: i.a.badge, x: i.a.bx ?? .98, y: i.a.by ?? .03, size: i.a.bs ?? .22,
+    opacity: 1, start: i.start, end: i.start + i.dur, badge: true
+  }));
+  if (!changed && JSON.stringify(S.overlays.filter(o => o.badge)) === JSON.stringify(want)) return;
+  S.overlays = [...S.overlays.filter(o => !o.badge && !o.auto), ...want];
+  render();
+}, 300);
+/* Після перетягування мишкою позиція запам'ятовується */
+addEventListener('pointerup', () => {
+  if (!drag?.o?.badge) return;
+  const v = S.assets.find(a => a.badge === drag.o.assetId);
+  if (v) { v.bx = drag.o.x; v.by = drag.o.y; }
+}, true);
+
+const colorRender = render;
+render = function () {
+  colorRender();
+  [...$('list').children].forEach((row, n) => {
+    const a = S.assets[n];
+    if (a.kind !== 'video') return;
+    row.style.borderLeft = `6px solid ${videoColor(a)}`;
+    if (!a.badge) return;
+    const label = document.createElement('label');
+    const range = Object.assign(document.createElement('input'), { type: 'range', min: .08, max: .6, step: .01 });
+    range.value = a.bs ?? .22;
+    range.oninput = () => {
+      a.bs = +range.value;
+      S.overlays.filter(o => o.badge && o.assetId === a.badge).forEach(o => o.size = a.bs);
+    };
+    label.append(document.createElement('br'), 'Розмір ніка ', range);
+    row.append(label);
+    for (const [icon, x, y] of [['↖', .02, .03], ['↗', .98, .03], ['↙', .02, .97], ['↘', .98, .97]])
+      button(row, icon, () => { a.bx = x; a.by = y; });
+  });
+};
+
+/* Сповільнення на кілі */
+function slowKill() {
+  const i = current();
+  if (!i || i.a.kind !== 'video') return;
+  const now = timeInSource(i);
+  const m = (S.marks || []).filter(m => m.assetId === i.a.id && m.at >= i.c.in && m.at <= i.c.out)
+    .sort((x, y) => Math.abs(x.at - now) - Math.abs(y.at - now))[0];
+  if (!m) return toast('У цьому шматку немає позначеного кіла');
+  const c = i.c, speed = c.speed || 1;
+  const from = Math.max(c.in, m.at - .6), to = Math.min(c.out, m.at + .4);
+  const parts = [[c.in, from, speed], [from, to, .5], [to, c.out, speed]]
+    .filter(p => p[1] - p[0] > .1)
+    .map(([start, end, s]) => ({ ...c, id: uid(), in: start, out: end, speed: s }));
+  S.clips.splice(S.clips.indexOf(c), 1, ...parts);
+  render();
+}
+button($('bar'), '🐌 Повільний кіл', slowKill).title = 'K';
+addEventListener('keydown', e => {
+  if (!e.ctrlKey && !e.metaKey && e.target.type !== 'number' && e.code === 'KeyK') slowKill();
+});
+render();
