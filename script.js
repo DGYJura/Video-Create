@@ -347,7 +347,9 @@ function restore(dir) {
 /* ===== ЕКСПОРТ ===== */
 async function exportMP4() {
   const { FFmpeg } = await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js');
-  const { toBlobURL } = await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js');
+const toBlobURL = async (url, type) => URL.createObjectURL(
+  new Blob([await (await fetch(url)).arrayBuffer()], { type })
+);
   const { list, total } = sequence();
   if (!list.length) throw new Error('Немає відео');
   if (S.assets.some(a => !a.hidden && !a.file)) throw new Error('Підключіть усі файли');
